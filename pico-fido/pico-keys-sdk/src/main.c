@@ -231,6 +231,11 @@ bool wait_button() {
             }
         }
     }
+    #ifdef ESP_PLATFORM
+        extern void lcd_ui_notify_result(bool success);
+        lcd_ui_notify_result(!timeout && !cancel_button);
+    #endif
+
     led_set_mode(led_mode);
     req_button_pending = false;
     return timeout || cancel_button;

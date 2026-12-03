@@ -215,6 +215,85 @@ const mbedtls_md_info_t *get_oath_md_info(uint8_t alg) {
     return NULL;
 }
 
+#ifdef ESP_PLATFORM
+#include "esp_timer.h"
+static uint64_t s_oath_base_step = 0;
+static int64_t  s_oath_sync_sec  = 0;
+
+void oath_sync_time_from_chal(const uint8_t *chal, size_t len) {
+    if (len == 8) {
+        uint64_t step = get_uint64_t_be(chal);
+        // 確認為合理的 TOTP 時間步數 (2023年之後: 1700000000 / 30 = 56666666)
+        if (step > 56000000ULL) {
+            s_oath_base_step = step;
+            s_oath_sync_sec  = esp_timer_get_time() / 1000000LL;
+        }
+    }
+}
+
+bool oath_is_time_synced(void) {
+    return s_oath_base_step > 0;
+}
+
+// 取得第 index 組 TOTP 帳號 (0-based)，回傳總 TOTP 帳號數；若無帳號回傳 0
+int oath_get_totp_display(int index, char *name_out, size_t name_max, uint32_t *code_out, uint8_t *digits_out, uint8_t *remain_sec_out) {
+    int total = 0;
+    int target_slot = -1;
+    for (int i = 0; i < MAX_OATH_CRED; i++) {
+        file_t *ef = search_dynamic_file((uint16_t)(EF_OATH_CRED + i));
+        if (file_has_data(ef)) {
+            asn1_ctx_t ctxe, key = { 0 }, name = { 0 };
+            asn1_ctx_init(file_get_data(ef), file_get_size(ef), &ctxe);
+            if (asn1_find_tag(&ctxe, TAG_NAME, &name) && asn1_find_tag(&ctxe, TAG_KEY, &key)) {
+                if ((key.data[0] & OATH_TYPE_MASK) == OATH_TYPE_TOTP) {
+                    if (total == index) target_slot = i;
+                    total++;
+                }
+            }
+        }
+    }
+    if (total == 0) return 0;
+    if (target_slot < 0) target_slot = 0;
+
+    file_t *ef = search_dynamic_file((uint16_t)(EF_OATH_CRED + target_slot));
+    asn1_ctx_t ctxe, key = { 0 }, name = { 0 };
+    asn1_ctx_init(file_get_data(ef), file_get_size(ef), &ctxe);
+    asn1_find_tag(&ctxe, TAG_NAME, &name);
+    asn1_find_tag(&ctxe, TAG_KEY, &key);
+
+    size_t copy_len = name.len < (name_max - 1) ? name.len : (name_max - 1);
+    memcpy(name_out, name.data, copy_len);
+    name_out[copy_len] = '\0';
+
+    if (!oath_is_time_synced()) {
+        *code_out = 0;
+        *digits_out = key.data[1];
+        *remain_sec_out = 0;
+        return total;
+    }
+
+    int64_t elapsed = (esp_timer_get_time() / 1000000LL) - s_oath_sync_sec;
+    uint64_t cur_step = s_oath_base_step + (uint64_t)(elapsed / 30);
+    *remain_sec_out = (uint8_t)(30 - (elapsed % 30));
+
+    uint8_t chal_buf[8];
+    put_uint64_t_be(cur_step, chal_buf);
+
+    const mbedtls_md_info_t *md_info = get_oath_md_info(key.data[0]);
+    if (md_info) {
+        uint8_t hmac[64];
+        if (mbedtls_md_hmac(md_info, key.data + 2, key.len - 2, chal_buf, 8, hmac) == 0) {
+            size_t hmac_size = mbedtls_md_get_size(md_info);
+            uint8_t offset = hmac[hmac_size - 1] & 0x0f;
+            uint32_t bin_code = ((hmac[offset] & 0x7f) << 24) | (hmac[offset + 1] << 16) | (hmac[offset + 2] << 8) | hmac[offset + 3];
+            *digits_out = key.data[1];
+            *code_out = (*digits_out == 8) ? (bin_code % 100000000U) : (bin_code % 1000000U);
+        }
+    }
+    return total;
+}
+#endif
+
 int cmd_set_code() {
     if (validated == false) {
         return SW_SECURITY_STATUS_NOT_SATISFIED();
@@ -405,6 +484,13 @@ int cmd_calculate() {
         return SW_INCORRECT_PARAMS();
     }
 
+    #ifdef ESP_PLATFORM
+        if ((key.data[0] & OATH_TYPE_MASK) == OATH_TYPE_TOTP) {
+            oath_sync_time_from_chal(chal.data, chal.len);
+        }
+    #endif
+
+    
     if ((key.data[0] & OATH_TYPE_MASK) == OATH_TYPE_HOTP) {
         if (asn1_find_tag(&ctxe, TAG_IMF, &chal) == false) {
             return SW_INCORRECT_PARAMS();
@@ -447,6 +533,11 @@ int cmd_calculate_all() {
     if (asn1_find_tag(&ctxi, TAG_CHALLENGE, &chal) == false) {
         return SW_INCORRECT_PARAMS();
     }
+
+    #ifdef ESP_PLATFORM
+    oath_sync_time_from_chal(chal.data, chal.len);
+    #endif
+
     res_APDU_size = 0;
     for (int i = 0; i < MAX_OATH_CRED; i++) {
         file_t *ef = search_dynamic_file((uint16_t)(EF_OATH_CRED + i));
