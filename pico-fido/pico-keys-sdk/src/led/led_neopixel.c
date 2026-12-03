@@ -62,17 +62,16 @@ static void lcd_flush_fb(void) {
     lcd_cmd(0x2b); lcd_data(win, 4);
     lcd_cmd(0x2c);
 
-    static uint8_t line_buf[132 * 2];
+    static uint16_t dma_buf[132 * 132];
     for (int y = 0; y < 132; y++) {
         int fy = (y < 2) ? 0 : (y >= 130 ? 127 : y - 2);
         for (int x = 0; x < 132; x++) {
             int fx = (x < 2) ? 0 : (x >= 130 ? 127 : x - 2);
             uint16_t c = fb[fy * 128 + fx];
-            line_buf[x * 2]     = c >> 8;
-            line_buf[x * 2 + 1] = c & 0xFF;
+            dma_buf[y * 132 + x] = (c >> 8) | (c << 8);
         }
-        lcd_data(line_buf, sizeof(line_buf));
     }
+    lcd_data((const uint8_t *)dma_buf, sizeof(dma_buf));
 }
 
 static void ui_render(void) {
@@ -165,6 +164,8 @@ void lcd_ui_notify_result(bool success) {
     ui_render();
 }
 
+static bool first_render_done = false;
+
 void led_driver_init_neopixel(void) {
     gpio_set_direction(1, GPIO_MODE_OUTPUT);
     gpio_set_direction(6, GPIO_MODE_OUTPUT);
@@ -173,7 +174,7 @@ void led_driver_init_neopixel(void) {
     gpio_set_level(1, 0); vTaskDelay(pdMS_TO_TICKS(50));
     gpio_set_level(1, 1); vTaskDelay(pdMS_TO_TICKS(120));
 
-    spi_bus_config_t buscfg = {.mosi_io_num = 2, .sclk_io_num = 3, .miso_io_num = -1, .max_transfer_sz = 4096};
+    spi_bus_config_t buscfg = {.mosi_io_num = 2, .sclk_io_num = 3, .miso_io_num = -1, .max_transfer_sz = 36000};
     spi_device_interface_config_t devcfg = {.clock_speed_hz = 20000000, .mode = 0, .spics_io_num = 5, .queue_size = 7};
     spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
     spi_bus_add_device(SPI2_HOST, &devcfg, &spi);
@@ -186,13 +187,20 @@ void led_driver_init_neopixel(void) {
 
     last_activity_ms = now_ms();
     ui_state = UI_READY;
-    ui_render();
+    first_render_done = false;
 }
 
 void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progress) {
     (void)brightness; (void)progress;
     int64_t t = now_ms();
     bool need_render = false;
+
+    if (!first_render_done) {
+        first_render_done = true;
+        last_activity_ms = t;
+        need_render = true;
+    }
+
 
     // 最高優先權：color == 4 代表 FIDO2 / OpenPGP 等待按鍵確認 (MODE_BUTTON)
     if (color == 4) {
