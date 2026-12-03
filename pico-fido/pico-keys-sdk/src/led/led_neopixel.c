@@ -21,7 +21,8 @@ typedef enum {
 
 static spi_device_handle_t spi;
 static ui_state_t ui_state = UI_READY;
-static int totp_index = 0;
+static int totp_index = 0; marquee_tick = 0;
+static int marquee_tick = 0;
 static int64_t last_activity_ms = 0;
 static int64_t result_expire_ms = 0;
 static int64_t last_render_ms = 0;
@@ -133,27 +134,35 @@ static void ui_render(void) {
             fb_draw_str(8, 7, page_str, C_CYAN, 1, 1);
             fb_rect(4, 18, 120, 1, C_DBLUE, true);
 
-            // 拆分「服務名稱 : 帳號」為兩行顯示
+            // 拆分「服務名稱 : 帳號」：名稱小字(1x2)，帳號大字(2x2)且支援跑馬燈
             char issuer[24] = {0};
-            char account[24] = {0};
+            char account[64] = {0};
             char *colon = strchr(name, ':');
             if (colon) {
                 size_t ilen = (size_t)(colon - name);
-                if (ilen > 9) ilen = 9;
+                if (ilen > 19) ilen = 19;
                 memcpy(issuer, name, ilen);
                 issuer[ilen] = '\0';
-                strncpy(account, colon + 1, 19);
-                account[19] = '\0';
+                strncpy(account, colon + 1, sizeof(account) - 1);
             } else {
-                strncpy(issuer, name, 9);
-                issuer[9] = '\0';
-                if (strlen(name) > 9) {
-                    strncpy(account, name + 9, 19);
-                    account[19] = '\0';
+                strncpy(issuer, "ACCOUNT", sizeof(issuer) - 1);
+                strncpy(account, name, sizeof(account) - 1);
+            }
+            fb_draw_str_center(18, issuer, C_YELLOW, 1, 2);
+            if (account[0]) {
+                int alen = (int)strlen(account);
+                int text_w = alen * 12 - 2; // 2x2 字寬 (6*2=12px)
+                if (text_w <= 120) {
+                    fb_draw_str_center(36, account, C_WHITE, 2, 2);
+                } else {
+                    int max_scroll = text_w - 116;
+                    int pause = 8; // 頭尾各停頓 8 拍 (~1.2秒)
+                    int cycle = max_scroll + pause * 2;
+                    int pos = marquee_tick % cycle;
+                    int offset = (pos < pause) ? 0 : ((pos - pause > max_scroll) ? max_scroll : (pos - pause));
+                    fb_draw_str_clip(6 - offset, 36, account, C_WHITE, 2, 2, 4, 124);
                 }
             }
-            fb_draw_str_center(19, issuer, C_YELLOW, 2, 2);
-            if (account[0]) fb_draw_str_center(38, account, C_WHITE, 1, 2);
 
             if (remain == 0) {
                 fb_rect(8, 60, 112, 30, C_YELLOW, false);
@@ -273,7 +282,7 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
                     lcd_set_backlight(true);
                     need_render = true;
                 } else if (ui_state == UI_TOTP) {
-                    totp_index++;
+                    totp_index++; marquee_tick = 0;
                     need_render = true;
                 }
             }
@@ -286,8 +295,9 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
         if (t - last_activity_ms >= 30000) {
             ui_state = UI_READY;
             need_render = true;
-        } else if (t - last_render_ms >= 1000) {
+        } else if (t - last_render_ms >= 150) {
             last_render_ms = t;
+            marquee_tick++;
             need_render = true;
         }
     }

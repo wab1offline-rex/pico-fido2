@@ -115,13 +115,33 @@ static void fb_draw_char(int x, int y, char c, uint16_t color, int sx, int sy) {
     }
 }
 
-static void fb_draw_str(int x, int y, const char *s, uint16_t color, int sx, int sy) {
+static void fb_draw_str_clip(int x, int y, const char *s, uint16_t color, int sx, int sy, int min_x, int max_x) {
     int step = 6 * sx;
     while (*s) {
-        if (x + 5 * sx > 126) break;
-        fb_draw_char(x, y, *s++, color, sx, sy);
+        if (x >= max_x) break;
+        if (x + 5 * sx > min_x) {
+            const uint8_t *glyph = font5x7[(*s < 32 || *s > 126) ? 31 : (*s - 32)];
+            for (int col = 0; col < 5; col++) {
+                uint8_t bits = glyph[col];
+                for (int row = 0; row < 7; row++) {
+                    if (bits & (1 << row)) {
+                        for (int dx = 0; dx < sx; dx++) {
+                            int px = x + col * sx + dx;
+                            if (px >= min_x && px < max_x) {
+                                for (int dy = 0; dy < sy; dy++) fb_pixel(px, y + row * sy + dy, color);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        s++;
         x += step;
     }
+}
+
+static void fb_draw_str(int x, int y, const char *s, uint16_t color, int sx, int sy) {
+    fb_draw_str_clip(x, y, s, color, sx, sy, 2, 126);
 }
 
 static void fb_draw_str_center(int y, const char *s, uint16_t color, int sx, int sy) {
