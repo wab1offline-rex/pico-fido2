@@ -63,7 +63,7 @@ static void lcd_flush_fb(void) {
     lcd_cmd(0x2c);
 
     // 每次傳送 8 列 (8 * 132 * 2 = 2112 bytes)，遠小於 4096 bytes 安全上限
-    uint8_t chunk[8 * 132 * 2];
+    static uint8_t chunk[8 * 132 * 2];
     for (int y0 = 0; y0 < 132; y0 += 8) {
         int rows = (y0 + 8 <= 132) ? 8 : (132 - y0);
         int idx = 0;
