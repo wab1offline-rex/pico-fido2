@@ -33,7 +33,7 @@ static void lcd_fill(uint16_t color) {
 void led_driver_init_neopixel() {
     gpio_set_direction(1, GPIO_MODE_OUTPUT); gpio_set_direction(6, GPIO_MODE_OUTPUT);
     gpio_set_direction(10, GPIO_MODE_OUTPUT); gpio_set_level(10, 0);
-    gpio_set_level(1, 0); vTaskDelay(pdUT_TO_TICKS(50)); gpio_set_level(1, 1); vTaskDelay(pdMS_TO_TICKS(120));
+    gpio_set_level(1, 0); vTaskDelay(pdMS_TO_TICKS(50)); gpio_set_level(1, 1); vTaskDelay(pdMS_TO_TICKS(120));
     spi_bus_config_t buscfg = {.mosi_io_num = 2, .sclk_io_num = 3, .miso_io_num = -1, .max_transfer_sz = 4096};
     spi_device_interface_config_t devcfg = {.clock_speed_hz = 20000000, .mode = 0, .spics_io_num = 5, .queue_size = 7};
     spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
@@ -62,8 +62,6 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
         0xFFFF  // 7: 白色
     };
     lcd_fill(pal[color & 7]);
-}
-
 }
 
 led_driver_t led_driver_neopixel = {.init = led_driver_init_neopixel, .set_color = led_driver_color_neopixel};
