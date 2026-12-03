@@ -57,16 +57,17 @@ static void lcd_data(const uint8_t *d, int len) {
 }
 
 static void lcd_flush_fb(void) {
-    // 視窗設為 2~129 (置中於 0~131 面板偏移)，避免邊緣裁切
-    uint8_t win[4] = {0x00, 0x02, 0x00, 0x81};
+    uint8_t win[4] = {0x00, 0x00, 0x00, 0x83};
     lcd_cmd(0x2a); lcd_data(win, 4);
     lcd_cmd(0x2b); lcd_data(win, 4);
     lcd_cmd(0x2c);
 
-    static uint8_t line_buf[128 * 2];
-    for (int y = 0; y < 128; y++) {
-        for (int x = 0; x < 128; x++) {
-            uint16_t c = fb[y * 128 + x];
+    static uint8_t line_buf[132 * 2];
+    for (int y = 0; y < 132; y++) {
+        int fy = (y < 2) ? 0 : (y >= 130 ? 127 : y - 2);
+        for (int x = 0; x < 132; x++) {
+            int fx = (x < 2) ? 0 : (x >= 130 ? 127 : x - 2);
+            uint16_t c = fb[fy * 128 + fx];
             line_buf[x * 2]     = c >> 8;
             line_buf[x * 2 + 1] = c & 0xFF;
         }
@@ -191,6 +192,7 @@ void led_driver_init_neopixel(void) {
 void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progress) {
     (void)brightness; (void)progress;
     int64_t t = now_ms();
+    bool need_render = false;
 
     // 最高優先權：color == 4 代表 FIDO2 / OpenPGP 等待按鍵確認 (MODE_BUTTON)
     if (color == 4) {
@@ -198,15 +200,7 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
             ui_state = UI_CONFIRM;
             last_activity_ms = t;
             lcd_set_backlight(true);
-            ui_render();
-        }
-        return;
-    } else if (ui_state == UI_CONFIRM) {
-        // 確認流程結束，若未設定結果畫面則回待機
-        if (t >= result_expire_ms) {
-            ui_state = UI_READY;
-            last_activity_ms = t;
-            ui_render();
+            need_render = true;
         }
     }
 
@@ -214,11 +208,11 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
     if ((ui_state == UI_RESULT_OK || ui_state == UI_RESULT_ERR) && t >= result_expire_ms) {
         ui_state = UI_READY;
         last_activity_ms = t;
-        ui_render();
+        need_render = true;
     }
 
-    // 非確認模式下處理單鍵交互 (短按 < 800ms / 長按 >= 800ms)
-    if (ui_state != UI_CONFIRM) {
+    // 非確認與非結果模式下處理單鍵交互 (短按 < 800ms / 長按 >= 800ms)
+    if (ui_state != UI_CONFIRM && ui_state != UI_RESULT_OK && ui_state != UI_RESULT_ERR) {
         bool btn = picok_board_button_read();
         if (btn && !btn_prev) {
             btn_down_ms = t;
@@ -230,7 +224,7 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
                 if (ui_state == UI_TOTP) {
                     ui_state = UI_READY;
                     lcd_set_backlight(true);
-                    ui_render();
+                    need_render = true;
                 }
             }
         } else if (!btn && btn_prev) {
@@ -239,15 +233,15 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
                 if (ui_state == UI_SLEEP) {
                     ui_state = UI_READY;
                     lcd_set_backlight(true);
-                    ui_render();
+                    need_render = true;
                 } else if (ui_state == UI_READY) {
                     ui_state = UI_TOTP;
                     totp_index = 0;
                     lcd_set_backlight(true);
-                    ui_render();
+                    need_render = true;
                 } else if (ui_state == UI_TOTP) {
                     totp_index++;
-                    ui_render();
+                    need_render = true;
                 }
             }
         }
@@ -258,10 +252,10 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
     if (ui_state == UI_TOTP) {
         if (t - last_activity_ms >= 30000) {
             ui_state = UI_READY;
-            ui_render();
-        } else if (t - last_render_ms >= 500) {
+            need_render = true;
+        } else if (t - last_render_ms >= 1000) {
             last_render_ms = t;
-            ui_render();
+            need_render = true;
         }
     }
 
@@ -269,6 +263,11 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
     if (ui_state == UI_READY && (t - last_activity_ms >= 60000)) {
         ui_state = UI_SLEEP;
         lcd_set_backlight(false);
+    }
+
+    if (need_render) {
+        last_render_ms = t;
+        ui_render();
     }
 }
 
