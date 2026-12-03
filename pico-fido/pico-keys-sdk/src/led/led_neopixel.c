@@ -4,11 +4,11 @@
 #include "driver/spi_master.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "esp_timer.h"
 #include "lcd_font_ui.h"
 
 extern int oath_get_totp_display(int index, char *name_out, size_t name_max, uint32_t *code_out, uint8_t *digits_out, uint8_t *remain_sec_out);
 extern bool picok_board_button_read(void);
+extern uint32_t board_millis(void);
 
 typedef enum {
     UI_READY = 0,
@@ -33,7 +33,7 @@ static int64_t btn_down_ms = 0;
 static bool long_press_handled = false;
 
 static int64_t now_ms(void) {
-    return esp_timer_get_time() / 1000LL;
+    return (int64_t)board_millis();
 }
 
 static void lcd_set_backlight(bool on) {

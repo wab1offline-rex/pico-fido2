@@ -216,17 +216,16 @@ const mbedtls_md_info_t *get_oath_md_info(uint8_t alg) {
 }
 
 #ifdef ESP_PLATFORM
-#include "esp_timer.h"
+extern uint32_t board_millis(void);
 static uint64_t s_oath_base_step = 0;
 static int64_t  s_oath_sync_sec  = 0;
 
 void oath_sync_time_from_chal(const uint8_t *chal, size_t len) {
     if (len == 8) {
         uint64_t step = get_uint64_t_be(chal);
-        // 確認為合理的 TOTP 時間步數 (2023年之後: 1700000000 / 30 = 56666666)
         if (step > 56000000ULL) {
             s_oath_base_step = step;
-            s_oath_sync_sec  = esp_timer_get_time() / 1000000LL;
+            s_oath_sync_sec  = (int64_t)(board_millis() / 1000U);
         }
     }
 }
@@ -235,7 +234,6 @@ bool oath_is_time_synced(void) {
     return s_oath_base_step > 0;
 }
 
-// 取得第 index 組 TOTP 帳號 (0-based)，回傳總 TOTP 帳號數；若無帳號回傳 0
 int oath_get_totp_display(int index, char *name_out, size_t name_max, uint32_t *code_out, uint8_t *digits_out, uint8_t *remain_sec_out) {
     int total = 0;
     int target_slot = -1;
@@ -272,7 +270,7 @@ int oath_get_totp_display(int index, char *name_out, size_t name_max, uint32_t *
         return total;
     }
 
-    int64_t elapsed = (esp_timer_get_time() / 1000000LL) - s_oath_sync_sec;
+    int64_t elapsed = (int64_t)(board_millis() / 1000U) - s_oath_sync_sec;
     uint64_t cur_step = s_oath_base_step + (uint64_t)(elapsed / 30);
     *remain_sec_out = (uint8_t)(30 - (elapsed % 30));
 
