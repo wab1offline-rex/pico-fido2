@@ -62,16 +62,23 @@ static void lcd_flush_fb(void) {
     lcd_cmd(0x2b); lcd_data(win, 4);
     lcd_cmd(0x2c);
 
-    static uint16_t dma_buf[132 * 132];
-    for (int y = 0; y < 132; y++) {
-        int fy = (y < 2) ? 0 : (y >= 130 ? 127 : y - 2);
-        for (int x = 0; x < 132; x++) {
-            int fx = (x < 2) ? 0 : (x >= 130 ? 127 : x - 2);
-            uint16_t c = fb[fy * 128 + fx];
-            dma_buf[y * 132 + x] = (c >> 8) | (c << 8);
+    // 每次傳送 8 列 (8 * 132 * 2 = 2112 bytes)，遠小於 4096 bytes 安全上限
+    uint8_t chunk[8 * 132 * 2];
+    for (int y0 = 0; y0 < 132; y0 += 8) {
+        int rows = (y0 + 8 <= 132) ? 8 : (132 - y0);
+        int idx = 0;
+        for (int r = 0; r < rows; r++) {
+            int y = y0 + r;
+            int fy = (y < 2) ? 0 : (y >= 130 ? 127 : y - 2);
+            for (int x = 0; x < 132; x++) {
+                int fx = (x < 2) ? 0 : (x >= 130 ? 127 : x - 2);
+                uint16_t c = fb[fy * 128 + fx];
+                chunk[idx++] = c >> 8;
+                chunk[idx++] = c & 0xFF;
+            }
         }
+        lcd_data(chunk, idx);
     }
-    lcd_data((const uint8_t *)dma_buf, sizeof(dma_buf));
 }
 
 static void ui_render(void) {
@@ -174,7 +181,7 @@ void led_driver_init_neopixel(void) {
     gpio_set_level(1, 0); vTaskDelay(pdMS_TO_TICKS(50));
     gpio_set_level(1, 1); vTaskDelay(pdMS_TO_TICKS(120));
 
-    spi_bus_config_t buscfg = {.mosi_io_num = 2, .sclk_io_num = 3, .miso_io_num = -1, .max_transfer_sz = 36000};
+    spi_bus_config_t buscfg = {.mosi_io_num = 2, .sclk_io_num = 3, .miso_io_num = -1, .max_transfer_sz = 4096};
     spi_device_interface_config_t devcfg = {.clock_speed_hz = 20000000, .mode = 0, .spics_io_num = 5, .queue_size = 7};
     spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
     spi_bus_add_device(SPI2_HOST, &devcfg, &spi);
