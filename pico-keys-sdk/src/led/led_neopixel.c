@@ -23,11 +23,13 @@ static void lcd_data(const uint8_t *d, int len) {
 }
 
 static void lcd_fill(uint16_t color) {
-    uint8_t c[4] = {40, 167, 40, 167};
-    lcd_cmd(0x2a); lcd_data(c, 2); lcd_cmd(0x2b); lcd_data(c+2, 2); lcd_cmd(0x2c);
-    uint8_t buf[256];
-    for (int i = 0; i < 128; i++) { buf[i*2] = color >> 8; buf[i*2+1] = color & 0xff; }
-    for (int y = 0; y < 128; y++) lcd_data(buf, 256);
+    uint8_t win[4] = {0x00, 0x00, 0x00, 0x83}; // 0 ~ 131 (完整覆蓋 128x128 含偏移邊界)
+    lcd_cmd(0x2a); lcd_data(win, 4);
+    lcd_cmd(0x2b); lcd_data(win, 4);
+    lcd_cmd(0x2c);
+    uint8_t buf[264];
+    for (int i = 0; i < 132; i++) { buf[i*2] = color >> 8; buf[i*2+1] = color & 0xff; }
+    for (int y = 0; y < 132; y++) lcd_data(buf, 264);
 }
 
 void led_driver_init_neopixel() {
