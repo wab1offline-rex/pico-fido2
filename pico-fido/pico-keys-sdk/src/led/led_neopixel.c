@@ -133,28 +133,46 @@ static void ui_render(void) {
             fb_draw_str(8, 7, page_str, C_CYAN, 1, 1);
             fb_rect(4, 18, 120, 1, C_DBLUE, true);
 
-            // 帳號名稱 (最多顯示前19字元)
-            name[19] = '\0';
-            fb_draw_str_center(24, name, C_WHITE, 1, 2);
+            // 拆分「服務名稱 : 帳號」為兩行顯示
+            char issuer[24] = {0};
+            char account[24] = {0};
+            char *colon = strchr(name, ':');
+            if (colon) {
+                size_t ilen = (size_t)(colon - name);
+                if (ilen > 9) ilen = 9;
+                memcpy(issuer, name, ilen);
+                issuer[ilen] = '\0';
+                strncpy(account, colon + 1, 19);
+                account[19] = '\0';
+            } else {
+                strncpy(issuer, name, 9);
+                issuer[9] = '\0';
+                if (strlen(name) > 9) {
+                    strncpy(account, name + 9, 19);
+                    account[19] = '\0';
+                }
+            }
+            fb_draw_str_center(19, issuer, C_YELLOW, 2, 2);
+            if (account[0]) fb_draw_str_center(38, account, C_WHITE, 1, 2);
 
             if (remain == 0) {
-                fb_rect(8, 52, 112, 34, C_YELLOW, false);
-                fb_draw_str_center(61, "SYNC TIME", C_YELLOW, 2, 2);
-                fb_draw_str_center(94, "Run ykman once", C_GRAY, 1, 1);
+                fb_rect(8, 60, 112, 30, C_YELLOW, false);
+                fb_draw_str_center(68, "SYNC TIME", C_YELLOW, 2, 2);
+                fb_draw_str_center(100, "Run ykman once", C_GRAY, 1, 1);
             } else {
                 char code_str[16];
                 snprintf(code_str, sizeof(code_str), "%03lu %03lu", (unsigned long)(code / 1000), (unsigned long)(code % 1000));
                 uint16_t code_col = (remain <= 5) ? C_RED : C_GREEN;
-                fb_draw_str_center(52, code_str, code_col, 2, 4);
+                fb_draw_str_center(61, code_str, code_col, 2, 3);
 
                 // 30 秒倒數進度條
-                fb_rect(8, 96, 112, 10, C_GRAY, false);
+                fb_rect(8, 92, 112, 9, C_GRAY, false);
                 int bar_w = (108 * remain) / 30;
-                if (bar_w > 0) fb_rect(10, 98, bar_w, 6, code_col, true);
+                if (bar_w > 0) fb_rect(10, 94, bar_w, 5, code_col, true);
 
                 char sec_str[32];
                 snprintf(sec_str, sizeof(sec_str), "%ds  [Hold:Exit]", remain);
-                fb_draw_str_center(112, sec_str, C_GRAY, 1, 1);
+                fb_draw_str_center(109, sec_str, C_GRAY, 1, 1);
             }
         }
     }
