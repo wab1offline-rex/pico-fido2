@@ -151,16 +151,17 @@ static void ui_render(void) {
             fb_draw_str_center(18, issuer, C_YELLOW, 1, 2);
             if (account[0]) {
                 int alen = (int)strlen(account);
-                int text_w = alen * 12 - 2; // 2x2 字寬 (6*2=12px)
+                int text_w = alen * 6 - 1; // 1x2 字寬 (6px)
                 if (text_w <= 120) {
-                    fb_draw_str_center(36, account, C_WHITE, 2, 2);
+                    fb_draw_str_center(39, account, C_WHITE, 1, 2);
                 } else {
                     int max_scroll = text_w - 116;
-                    int pause = 8; // 頭尾各停頓 8 拍 (~1.2秒)
-                    int cycle = max_scroll + pause * 2;
+                    int pause = 8; // 頭尾各停頓 8 拍 (~0.8秒)
+                    int scroll_steps = (max_scroll + 1) / 2;
+                    int cycle = scroll_steps + pause * 2;
                     int pos = marquee_tick % cycle;
-                    int offset = (pos < pause) ? 0 : ((pos - pause > max_scroll) ? max_scroll : (pos - pause));
-                    fb_draw_str_clip(6 - offset, 36, account, C_WHITE, 2, 2, 4, 124);
+                    int offset = (pos < pause) ? 0 : ((pos - pause >= scroll_steps) ? max_scroll : ((pos - pause) * 2));
+                    fb_draw_str_clip(6 - offset, 39, account, C_WHITE, 1, 2, 4, 124);
                 }
             }
 
@@ -295,7 +296,7 @@ void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progres
         if (t - last_activity_ms >= 30000) {
             ui_state = UI_READY;
             need_render = true;
-        } else if (t - last_render_ms >= 150) {
+        } else if (t - last_render_ms >= 100) {
             last_render_ms = t;
             marquee_tick++;
             need_render = true;
