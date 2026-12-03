@@ -188,17 +188,6 @@ bool __no_inline_not_in_flash_func(picok_get_bootsel_button)() {
 bool picok_board_button_read(void) {
   return picok_get_bootsel_button();
 }
-#elif defined(ESP_PLATFORM)
-#include "driver/gpio.h"
-bool picok_board_button_read(void) {
-    static bool init = false;
-    if (!init) {
-        gpio_set_direction(GPIO_NUM_0, GPIO_MODE_INPUT);
-        gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);
-        init = true;
-    }
-    return gpio_get_level(GPIO_NUM_0) == 0;
-}
 #else
 bool picok_board_button_read(void) {
     return true; // always unpressed
@@ -212,7 +201,9 @@ bool wait_button() {
        it will not be possible to indicate button press unless it
        is commissioned. */
     uint32_t button_timeout = 0;
-    button_timeout = (phy_data.up_btn_present && phy_data.up_btn > 0) ? (phy_data.up_btn * 1000) : 15000;
+    if (phy_data.up_btn_present) {
+        button_timeout = phy_data.up_btn * 1000;
+    }
     if (button_timeout == 0) {
         return false;
     }
@@ -240,6 +231,11 @@ bool wait_button() {
             }
         }
     }
+    #ifdef ESP_PLATFORM
+        extern void lcd_ui_notify_result(bool success);
+        lcd_ui_notify_result(!timeout && !cancel_button);
+    #endif
+
     led_set_mode(led_mode);
     req_button_pending = false;
     return timeout || cancel_button;
