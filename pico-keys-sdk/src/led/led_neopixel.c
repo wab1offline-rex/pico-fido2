@@ -128,7 +128,7 @@ static void ui_render(void) {
             fb_draw_str_center(106, "[Hold] Back", C_GRAY, 1, 1);
         } else {
             if (totp_index >= total) totp_index = 0;
-            char page_str[16];
+            char page_str[32];
             snprintf(page_str, sizeof(page_str), "TOTP %d/%d", totp_index + 1, total);
             fb_draw_str(8, 7, page_str, C_CYAN, 1, 1);
             fb_rect(4, 18, 120, 1, C_DBLUE, true);
@@ -152,7 +152,7 @@ static void ui_render(void) {
                 int bar_w = (108 * remain) / 30;
                 if (bar_w > 0) fb_rect(10, 98, bar_w, 6, code_col, true);
 
-                char sec_str[16];
+                char sec_str[32];
                 snprintf(sec_str, sizeof(sec_str), "%ds  [Hold:Exit]", remain);
                 fb_draw_str_center(112, sec_str, C_GRAY, 1, 1);
             }
