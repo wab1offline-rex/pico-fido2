@@ -47,11 +47,23 @@ void led_driver_init_neopixel() {
 }
 
 void led_driver_color_neopixel(uint8_t color, uint32_t brightness, float progress) {
-    if (progress < 0.3) color = 0;
+    (void)brightness;
+    if (progress < 0.3f) color = 0;
     if (color == last_color) return;
     last_color = color;
-    const uint16_t pal[8]{0x0000,0xF800,0x07E0,0x001F,0xFFE0,0xF810,0x07FF,0xFFFF};
+    static const uint16_t pal[8] = {
+        0x0000, // 0: 黑色 (關閉)
+        0xF800, // 1: 紅色 (錯誤)
+        0x07E0, // 2: 綠色 (就緒)
+        0x001F, // 3: 藍色 (待機)
+        0xFFE0, // 4: 黃色 (等待按鍵確認)
+        0xF81F, // 5: 洋紅色
+        0x07FF, // 6: 青色
+        0xFFFF  // 7: 白色
+    };
     lcd_fill(pal[color & 7]);
+}
+
 }
 
 led_driver_t led_driver_neopixel = {.init = led_driver_init_neopixel, .set_color = led_driver_color_neopixel};
