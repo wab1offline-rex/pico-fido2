@@ -2,7 +2,7 @@ name: Build LILYGO T-QT Pro Firmware
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'feat/*' ]
   workflow_dispatch:
 
 jobs:
