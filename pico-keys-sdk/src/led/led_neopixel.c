@@ -21,7 +21,7 @@ typedef enum {
 
 static spi_device_handle_t spi;
 static ui_state_t ui_state = UI_READY;
-static int totp_index = 0; marquee_tick = 0;
+static int totp_index = 0;
 static int marquee_tick = 0;
 static int64_t last_activity_ms = 0;
 static int64_t result_expire_ms = 0;
